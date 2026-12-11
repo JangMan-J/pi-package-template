@@ -10,11 +10,13 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+if (process.argv.length > 3) throw new Error("Usage: node scripts/smoke-pack.mjs [tarball.tgz]");
 
 const scratch = mkdtempSync(join(tmpdir(), "pi-package-smoke-"));
 try {
   const npm = (args, cwd) => execFileSync("npm", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
-  const tarball = join(scratch, npm(["pack", "--silent", "--pack-destination", scratch], root).trim().split("\n").pop());
+  const tarball = process.argv[2] ? resolve(process.argv[2]) : join(scratch,
+    JSON.parse(npm(["pack", "--json", "--foreground-scripts=false", "--pack-destination", scratch], root))[0].filename);
   writeFileSync(join(scratch, "package.json"), JSON.stringify({ name: "smoke", private: true }));
   npm(["install", "--no-audit", "--no-fund", "--omit=dev", "--ignore-scripts", tarball], scratch);
   const installed = join(scratch, "node_modules", manifest.name);

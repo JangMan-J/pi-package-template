@@ -14,6 +14,16 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  release-tools:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "lts/*"
+          package-manager-cache: false
+      - run: node --test scripts/npm-*.test.mjs
+
   # The floors live in package.json (engines.node and the pi-coding-agent peer range), written by
   # `npm run init-package`. The template repository itself has no toolchain, so CI skips it.
   floors:
@@ -63,7 +73,19 @@ jobs:
         run: npm install --no-save "@earendil-works/pi-ai@${{ needs.floors.outputs.pi }}" "@earendil-works/pi-coding-agent@${{ needs.floors.outputs.pi }}"
       - run: npm run typecheck
       - run: npm test
-      - name: Check the package contents
-        run: npm pack --dry-run
-      - name: Install the packed tarball and load it in Pi
-        run: npm run smoke:pack
+      - name: Pack and smoke-test the release tarball
+        id: pack
+        run: |
+          npm pack --pack-destination "$RUNNER_TEMP" --json --foreground-scripts=false > "$RUNNER_TEMP/pack.json"
+          filename="$(node -p 'require(process.argv[1])[0].filename' "$RUNNER_TEMP/pack.json")"
+          tarball="$RUNNER_TEMP/$filename"
+          npm run smoke:pack -- "$tarball"
+          echo "tarball=$tarball" >> "$GITHUB_OUTPUT"
+      - name: Save the tested tarball
+        if: matrix.node == 'lts/*' && matrix.pi == 'locked'
+        uses: actions/upload-artifact@v7
+        with:
+          name: npm-package
+          path: ${{ steps.pack.outputs.tarball }}
+          if-no-files-found: error
+          overwrite: true

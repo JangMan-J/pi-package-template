@@ -24,21 +24,25 @@ and loads it in Pi.
    it.
 3. Write the extension in `src/`, update this README, and set the version you want to
    release first in `package.json`. Commit, push, and wait for CI to go green.
-4. Run the one-time npm setup in an interactive terminal:
+4. Preview the one-time setup, then run it in an interactive terminal. The preview works while signed out of npm.
 
    ```sh
-   npm login
-   npm run bootstrap:npm -- --dry-run   # check everything, change nothing
-   npm run bootstrap:npm
+   npm run bootstrap:npm -- --dry-run
+   npm run bootstrap:npm -- --with-cleanup
    ```
 
-   The script creates the package on npm without publishing anything real, links the
-   trusted publisher (your one 2FA approval), and has CI publish the first version. On a
-   machine without a display, open the printed authentication link on another device.
-   Two harmless leftovers stay behind: a staged throwaway only maintainers see, and a
-   `0.0.0-stage` prerelease nobody installs by default.
-   `npm run bootstrap:npm -- --cleanup` removes them any time, for two more approvals.
-   See the comment at the top of `scripts/npm-bootstrap.sh` for why it works this way.
+   The real run checks `npm whoami` and opens npm's web login if your session is missing or
+   expired. npm asks you to approve the GitHub publisher link. CI publishes the first stable release.
+   `--with-cleanup` then uses the same npm login to reject the staged `0.0.0-bootstrap` and
+   remove the public `0.0.0-stage` placeholder. Each pending cleanup action can require
+   its own approval. On a headless machine, open npm's approval links on another device.
+
+   To defer cleanup, use `npm run bootstrap:npm` for the first release. Once a stable version
+   is published, `npm run bootstrap:npm -- --cleanup` needs only your npm login.
+   Setup continues as soon as npm accepts the private stage. Leave the throwaway pending so
+   an interrupted run can reuse it.
+   If you already approved the publisher link, resume with `npm run bootstrap:npm -- --from 3`
+   and add `--with-cleanup` if you want cleanup in the same run.
 
 ## Release
 
@@ -47,9 +51,9 @@ npm version patch        # or minor / major: bumps package.json, commits, and ta
 git push --follow-tags   # the tag runs .github/workflows/publish.yml
 ```
 
-The publish workflow reruns CI, refuses a tag that does not match `package.json`,
-publishes with provenance, and creates the GitHub release. A tag whose version is already
-on npm skips the publish step, so rerunning a release is safe.
+The publish workflow runs CI, checks the tag against `package.json`, publishes the exact
+tarball CI tested, and checks npm's SHA-512 checksum and GitHub provenance before creating
+the GitHub release. A rerun can finish a release whose upload already succeeded.
 
 Optional hardening, once the first release is out: on npmjs.com, under the package's
 **Settings > Publishing access**, choose *Require two-factor authentication and disallow
